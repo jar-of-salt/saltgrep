@@ -121,59 +121,9 @@ pub fn compile(input: &str) -> Result<GexMachine> {
 mod tests {
     use super::*;
     use crate::matcher::{Match, Matcher};
-
-    macro_rules! assert_match {
-        ($pattern:expr, $input:expr, $match_string:expr) => {
-            let gex_machine = compile($pattern).unwrap();
-            let result = gex_machine.find($input);
-
-            assert!(result.is_some());
-            let result_match = result.unwrap();
-            assert_eq!($match_string, &$input[result_match.start..result_match.end]);
-        };
-    }
-
-    macro_rules! assert_full_match {
-        ($pattern:expr, $input:expr) => {
-            assert_match!($pattern, $input, $input)
-        };
-    }
-
-    macro_rules! assert_no_match {
-        ($pattern:expr, $input:expr) => {
-            let gex_machine = compile($pattern).unwrap();
-            let result = gex_machine.find($input);
-
-            assert!(result.is_none());
-        };
-    }
-
-    macro_rules! assert_capture_match {
-        ($captures:expr, $idx:expr, $start:expr, $end:expr) => {
-            assert_eq!(
-                *$captures.get(&$idx).unwrap(),
-                Match {
-                    start: $start,
-                    end: $end
-                }
-            );
-        };
-    }
-
-    macro_rules! assert_captures {
-        ($pattern:expr, $input:expr, $(($idx:expr, $start:expr, $end:expr)),+) => {
-            let machine = compile($pattern).unwrap();
-
-            let wrapped_captures = machine.captures($input);
-            assert!(wrapped_captures.is_some());
-            let captures = wrapped_captures.unwrap();
-            $(
-                assert_capture_match!(captures, $idx, $start, $end);
-            )*
-
-            assert_eq!(captures.len(), [$( $idx ),*].len());
-        };
-    }
+    use crate::{
+        assert_capture_match, assert_captures, assert_full_match, assert_match, assert_no_match,
+    };
 
     #[test]
     fn test_nfa() {
@@ -284,6 +234,12 @@ mod tests {
     #[test]
     fn test_simple_staggered_capturing_group() {
         assert_captures!(r"123(abc)", r"123abcdfdefg", (0, 0, 6), (1, 3, 6));
+    }
+
+    #[test]
+    fn test_repeat_capturing_group() {
+        assert_captures!(r"123(abc)*d", "123abcabcd", (0, 0, 10), (1, 6, 9));
+        assert_captures!(r"123(abc)+d", "123abcabcd", (0, 0, 10), (1, 6, 9));
     }
 
     #[test]
