@@ -142,12 +142,12 @@ impl GexMachine {
         input_char: &char,
         matcher: &mut GexMatcher,
         position: usize,
-        mut accepted: bool,
     ) -> (HashSet<usize>, bool, usize) {
         let mut new_states: HashSet<usize> = HashSet::new();
 
         let mut consumed_a_character = false;
         let mut new_position = position;
+        let mut accepted = false;
 
         for state_label in curr_states.iter() {
             if let Some(state) = self.states.get(*state_label) {
@@ -197,8 +197,8 @@ impl GexMachine {
         let start_position = 0;
         let mut position = start_position;
         let mut next_position: usize;
-        let mut accepted = false;
         let accepted_via_null: bool;
+        let mut accepted: bool;
 
         let mut candidate = MatchCandidate::new();
         candidate.start = start_position;
@@ -210,11 +210,9 @@ impl GexMachine {
             candidate.end = Some(start_position);
         }
 
-        // accepted = accepted || accepted_via_null;
-
         for input_char in input[start_position..].chars() {
             (curr_states, accepted, next_position) =
-                self.do_transition(&curr_states, &input_char, matcher, position, accepted);
+                self.do_transition(&curr_states, &input_char, matcher, position);
 
             if next_position > position {
                 position = next_position;
