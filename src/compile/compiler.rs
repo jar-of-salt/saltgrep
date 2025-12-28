@@ -272,7 +272,7 @@ mod tests {
     #[test]
     fn test_wildcard_matches() {
         assert_match!(r".*d", "mod", "mod");
-        assert_match!(r".*d", "my mod in rust", "mod");
+        assert_match!(r".*d", "my mod in rust", "my mod");
     }
 
     #[test]
