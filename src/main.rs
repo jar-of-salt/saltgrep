@@ -1,5 +1,5 @@
 use saltgrep::compile::compile;
-use saltgrep::matcher::{Match, Matcher};
+use saltgrep::matcher::Matcher;
 use std::env::args_os;
 use std::ffi::OsString;
 use std::fs;
@@ -7,7 +7,7 @@ use std::io;
 use std::io::Write;
 use termcolor::{Color, ColorChoice, ColorSpec, StandardStream, WriteColor};
 
-const application_name: &str = "saltgrep";
+// const APPLICATION_NAME: &str = "saltgrep";
 
 // TODO: help etc; input flags parser
 // pattern.to_str().ok_or_else(|| {
