@@ -31,15 +31,31 @@ impl Match {
 }
 
 struct GexMatcher {
-    captures: Option<HashMap<u16, MatchCandidate>>,
+    /// Maps group index to a MatchCandidate, and, if applicable, the most recently completed match
+    /// for that group index. Maintaining a copy of the most recent complete candidate allows for
+    /// capturing groups repeated via quantifiers (+, *, etc.) to only be captured once, at their
+    /// final encountered position.
+    ///
+    /// e.g. consider the following pattern:
+    ///
+    /// /ab(abc)*d/
+    ///
+    /// The match for Group 1 in the following search string would be:
+    ///
+    /// ababcabcd
+    ///      ^^^
+    ///      Group 1
+    captures: Option<HashMap<u16, (MatchCandidate, Option<MatchCandidate>)>>,
 }
 
 impl GexMatcher {
     fn unwrap_captures(&self) -> HashMap<u16, Match> {
         let mut actual_captures: HashMap<u16, Match> = HashMap::new();
-        for (&idx, candidate) in self.captures.as_ref().unwrap().iter() {
+        for (&idx, (candidate, previous_candidate)) in self.captures.as_ref().unwrap().iter() {
             if let Some(_) = candidate.end {
                 actual_captures.insert(idx, Match::from_candidate(&candidate));
+            } else if let Some(existing_candidate) = previous_candidate {
+                actual_captures.insert(idx, Match::from_candidate(&existing_candidate));
             }
         }
         actual_captures
@@ -112,16 +128,25 @@ impl GexMachine {
         if let Some(group_numbers) = self.features.group_numbers(state_label) {
             for (group_number, close_group_flag) in group_numbers {
                 let captures = matcher.captures.as_mut().unwrap();
+                let prev_capture = captures
+                    .get(&group_number)
+                    .map(|(_, prev)| prev)
+                    .cloned()
+                    .flatten();
                 match close_group_flag {
                     0 => {
-                        captures.insert(group_number, MatchCandidate::with_start(position));
+                        captures.insert(
+                            group_number,
+                            (MatchCandidate::with_start(position), prev_capture),
+                        );
                     }
                     1 => {
-                        println!("close {} at {}", group_number, position);
-                        if group_number == 3 {
-                            // panic!("debug");
-                        }
-                        captures.get_mut(&group_number).as_mut().unwrap().end = Some(position);
+                        let mut got_capture = captures.get_mut(&group_number);
+                        let curr_capture = got_capture
+                            .as_mut()
+                            .expect("No corresponding open for capturing group");
+                        curr_capture.0.end = Some(position);
+                        curr_capture.1 = Some(curr_capture.0.clone());
                     }
                     _ => panic!("unrecognized group flag"),
                 }
