@@ -12,6 +12,7 @@ pub enum TokenizeError {
     EmptyCharacterSet(usize),
     UnterminatedCharacterSet(usize),
     UnterminatedEscape(usize),
+    InvalidRepetition(usize, String),
 }
 
 impl fmt::Display for TokenizeError {
@@ -26,6 +27,9 @@ impl fmt::Display for TokenizeError {
             TokenizeError::UnterminatedEscape(position) => {
                 write!(f, "Unterminated escape character at {}", position)
             }
+            TokenizeError::InvalidRepetition(position, e_msg) => {
+                write!(f, "Invalid repetition at {}. Error: {}", position, e_msg)
+            }
         }
     }
 }
@@ -35,6 +39,12 @@ pub enum QuantifierType {
     ZeroOrMore,
     OneOrMore,
     ZeroOrOne,
+    /// Exact Repetition quantifier.
+    /// Repeat exactly a certain number of times
+    ExactRepetition(usize),
+    /// Repetition quantifier.
+    /// Repeat from lower bound to upper bound, or an arbitrary number of time if None.
+    Repetition(usize, Option<usize>),
 }
 
 #[derive(Debug, PartialEq, Clone, Copy)]
@@ -283,6 +293,114 @@ fn munch_escape_character(remaining_chars: &mut Peekable<Chars>, position: usize
         .ok_or(TokenizeError::UnterminatedEscape(position))
 }
 
+fn repetition_lower_bound(
+    remaining_chars: &mut Peekable<Chars>,
+    position: usize,
+    new_position: &mut usize,
+) -> Result<(usize, bool)> {
+    let mut has_upper = false;
+    let mut closed = false;
+    let mut buf: Vec<char> = vec![];
+
+    while let Some(remaining_char) = remaining_chars.next() {
+        *new_position += remaining_char.len_utf8();
+        if remaining_char == '}' {
+            closed = true;
+            break;
+        }
+        if remaining_char == ',' {
+            has_upper = true;
+            break;
+        }
+        buf.push(remaining_char);
+    }
+
+    if !has_upper && !closed {
+        return Err(TokenizeError::InvalidRepetition(
+            position,
+            "Unclosed repetition with no upper bound".to_string(),
+        ));
+    }
+
+    buf.into_iter()
+        .collect::<String>()
+        .trim()
+        .parse::<usize>()
+        .map(move |value| (value, has_upper))
+        .map_err(|_| {
+            TokenizeError::InvalidRepetition(
+                position,
+                "Invalid lower bound, must be an integer".to_string(),
+            )
+        })
+}
+
+fn repetition_upper_bound(
+    remaining_chars: &mut Peekable<Chars>,
+    position: usize,
+    new_position: &mut usize,
+) -> Result<Option<usize>> {
+    let mut buf: Vec<char> = vec![];
+    let mut closed = false;
+    while let Some(remaining_char) = remaining_chars.next() {
+        *new_position += remaining_char.len_utf8();
+        if remaining_char == '}' {
+            closed = true;
+            break;
+        }
+        buf.push(remaining_char);
+    }
+
+    if !closed {
+        return Err(TokenizeError::InvalidRepetition(
+            position,
+            "Unclosed repetition".to_string(),
+        ));
+    }
+
+    let upper_str: String = buf.into_iter().collect();
+
+    if upper_str.is_empty() {
+        return Ok(None);
+    }
+
+    upper_str
+        .trim()
+        .parse::<usize>()
+        .map(|value| Some(value))
+        .map_err(|_| {
+            TokenizeError::InvalidRepetition(
+                position,
+                "Invalid upper bound, must be an integer".to_string(),
+            )
+        })
+}
+
+fn munch_repetition(remaining_chars: &mut Peekable<Chars>, position: usize) -> Result<Token> {
+    let lower: usize;
+    let has_upper: bool;
+    let mut new_position = position + '['.len_utf8();
+
+    // find lower bound
+    (lower, has_upper) = repetition_lower_bound(remaining_chars, position, &mut new_position)?;
+
+    // find upper bound, if comma is present
+    if has_upper {
+        let upper = repetition_upper_bound(remaining_chars, position, &mut new_position)?;
+        Ok(Token::create_long(
+            TokenType::Quantifier(QuantifierType::Repetition(lower, upper)),
+            position,
+            new_position,
+        ))
+    } else {
+        Ok(Token::create_long(
+            TokenType::Quantifier(QuantifierType::ExactRepetition(lower)),
+            position,
+            new_position,
+        ))
+    }
+}
+
 // TODO: improve name; it inserts a cons if necessary
 fn insert_cons(tokens: &mut Vec<Token>) {
     if let Some(token) = tokens.last() {
@@ -312,6 +430,7 @@ fn munch_token(
         '*' => Ok(Token::quantifier(QuantifierType::ZeroOrMore, position)),
         '+' => Ok(Token::quantifier(QuantifierType::OneOrMore, position)),
         '?' => Ok(Token::quantifier(QuantifierType::ZeroOrOne, position)),
+        '{' => munch_repetition(remaining_chars, position),
         '\\' => {
             insert_cons(tokens);
             munch_character_class_escape(remaining_chars, position)
