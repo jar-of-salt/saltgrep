@@ -94,6 +94,21 @@ pub fn compile(input: &str) -> Result<GexMachine> {
                     let operand = get_operand("'?' (zero or one)", &mut combination_stack)?;
                     combination_stack.push(operand.zero_or_one());
                 }
+                QuantifierType::Repetition(lower, upper) => {
+                    let operand = get_operand(
+                        // TODO: better error message not using debug formatter
+                        format!("'repetition' (between {} and {:?} times)", lower, upper).as_str(),
+                        &mut combination_stack,
+                    )?;
+                    combination_stack.push(operand.repeat(*lower, *upper));
+                }
+                QuantifierType::ExactRepetition(repeat) => {
+                    let operand = get_operand(
+                        format!("'repetition' (exactly {} times)", repeat).as_str(),
+                        &mut combination_stack,
+                    )?;
+                    combination_stack.push(operand.repeat_exact(*repeat));
+                }
             },
             AstNode::Cons(_, _) => {
                 let right = get_operand("'cons' (right hand side)", &mut combination_stack)?;
@@ -126,17 +141,38 @@ mod tests {
     };
 
     #[test]
-    fn test_nfa() {
+    fn nfa() {
         assert_full_match!(r"abcd+(efg)|i", r"i");
     }
 
     #[test]
-    fn test_exotic_cases() {
+    fn exotic_cases() {
         assert_full_match!(r"ab\c.d+(efg)|i", r"abcxdddefg");
     }
 
     #[test]
-    fn test_word_char_class() {
+    fn repetition() {
+        assert_full_match!(r"a{3}", "aaa");
+        assert_match!(r"a{3}", "aaaa", "aaa");
+        assert_no_match!(r"a{3}", "aa");
+
+        // TODO: more test cases here
+        assert_full_match!(r"a{3,5}", "aaaa");
+
+        // with weird spacing
+        assert_full_match!(r"a{ 3 , 5 }", "aaaa");
+
+        assert_no_match!(r"a{3,5}", "aa");
+        assert_match!(r"a{3,5}", "aaaaaa", "aaaaa");
+
+        // with no upper
+        assert_full_match!(r"a{3,}", "aaaa");
+        assert_full_match!(r"a{3,}", "aaaaaaaa");
+        assert_full_match!(r"a{3,}", "aaaaaaaaaaa");
+    }
+
+    #[test]
+    fn word_char_class() {
         assert_full_match!(r"\w", r"a");
         assert_full_match!(r"\w+", r"abfhkg10235_1204");
 
@@ -151,7 +187,7 @@ mod tests {
     }
 
     #[test]
-    fn test_digit_char_class() {
+    fn digit_char_class() {
         assert_full_match!(r"\d", r"0");
         assert_full_match!(r"\d+", r"1234567890");
 
@@ -166,7 +202,7 @@ mod tests {
     }
 
     #[test]
-    fn test_whitespace_char_class() {
+    fn whitespace_char_class() {
         assert_full_match!(r"\s", r" ");
         assert_full_match!(r"\s+", " \n");
 
@@ -181,7 +217,7 @@ mod tests {
     }
 
     #[test]
-    fn test_basic_character_class() {
+    fn basic_character_class() {
         assert_full_match!(r"[abc]", r"b");
         assert_full_match!(r"[a-z]", r"x");
         assert_full_match!(r"[a-zA-Z]", r"Y");
@@ -192,7 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn test_basic_negative_character_class() {
+    fn basic_negative_character_class() {
         assert_full_match!(r"[^abc]", r"d");
         assert_full_match!(r"[^a-z]", r"A");
         assert_full_match!(r"[^a-zA-Z]", r"5");
@@ -203,7 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn test_quantified_character_class() {
+    fn quantified_character_class() {
         assert_full_match!(r"[abc]+", r"abcabccba");
         assert_full_match!(r"[^abc]+", r"def");
         assert_full_match!(r"[a-z]*", r"a");
@@ -220,30 +256,30 @@ mod tests {
     }
 
     #[test]
-    fn test_wildcard_matches() {
+    fn wildcard_matches() {
         assert_match!(r".*d", "mod", "mod");
         assert_match!(r".*d", "my mod in rust", "my mod");
     }
 
     #[test]
-    fn test_simple_capturing_group() {
+    fn simple_capturing_group() {
         println!("{:?}", compile(r"(abc)").unwrap().captures(r"123abc456"));
         assert_captures!(r"(abc)", r"cdeabcdef", (0, 3, 6), (1, 3, 6));
     }
 
     #[test]
-    fn test_simple_staggered_capturing_group() {
+    fn simple_staggered_capturing_group() {
         assert_captures!(r"123(abc)", r"123abcdfdefg", (0, 0, 6), (1, 3, 6));
     }
 
     #[test]
-    fn test_repeat_capturing_group() {
+    fn repeat_capturing_group() {
         assert_captures!(r"123(abc)*d", "123abcabcd", (0, 0, 10), (1, 6, 9));
         assert_captures!(r"123(abc)+d", "123abcabcd", (0, 0, 10), (1, 6, 9));
     }
 
     #[test]
-    fn test_capturing_group() {
+    fn capturing_group() {
         assert_captures!(
             r"(abc)df(defg)(123)",
             r"abcdfdefg123",
@@ -255,7 +291,7 @@ mod tests {
     }
 
     #[test]
-    fn test_capturing_group_with_alternation1() {
+    fn capturing_group_with_alternation1() {
         assert_captures!(
             r"(abc)df(defg)|(123)",
             r"abcdfdefg123",
@@ -266,7 +302,7 @@ mod tests {
     }
 
     #[test]
-    fn test_capturing_group_with_alternation2() {
+    fn capturing_group_with_alternation2() {
         assert_captures!(
             r"(abc)df(defg)|(123)",
             r"123abcdfdefg",
@@ -276,7 +312,7 @@ mod tests {
     }
 
     #[test]
-    fn test_capturing_group_with_alternation3() {
+    fn capturing_group_with_alternation3() {
         assert_captures!(
             r"(abc)df(defg)|(1(23)a)",
             r"123abcdfdefg",
@@ -287,7 +323,7 @@ mod tests {
     }
 
     #[test]
-    fn test_nested_capturing_group() {
+    fn nested_capturing_group() {
         assert_captures!(
             r"(a(bc(de)))df(defg)",
             r"abcdedfdefgh",
@@ -300,7 +336,7 @@ mod tests {
     }
 
     #[test]
-    fn test_empty_group() {
+    fn empty_group() {
         assert_captures!(
             r"()af(())d(f()f)",
             r"afdffdiui",
