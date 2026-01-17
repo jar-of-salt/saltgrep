@@ -62,6 +62,16 @@ impl ToString for Ast {
                     QuantifierType::ZeroOrMore => pretty.push('*'),
                     QuantifierType::OneOrMore => pretty.push('+'),
                     QuantifierType::ZeroOrOne => pretty.push('?'),
+                    QuantifierType::ExactRepetition(repeat) => {
+                        pretty.push_str(format!("{{{}}}", repeat).as_str())
+                    }
+                    QuantifierType::Repetition(lower, upper) => {
+                        let upper_val = match upper {
+                            Some(value) => format!("{}", value),
+                            None => "".to_string(),
+                        };
+                        pretty.push_str(format!("{{{}, {}}}", lower, upper_val).as_str())
+                    }
                 },
                 // TODO implement character classes
                 AstNode::Literal(_, token) => {
