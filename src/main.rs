@@ -20,6 +20,11 @@ use termcolor::{Color, ColorChoice, ColorSpec, StandardStream, WriteColor};
 
 pub fn main() -> Result<(), io::Error> {
     let args: Vec<OsString> = args_os().collect();
+    // TODO: implement flags + parsing
+    // -h  -> help
+    //
+    // TODO: make search recursive by default
+    // TODO: support multi file input when a glob is supplied
 
     let pattern_os_string = &args[1];
     let pattern = pattern_os_string.to_str().ok_or_else(|| {
@@ -32,47 +37,52 @@ pub fn main() -> Result<(), io::Error> {
             format!("Bad unicode pattern at {}", valid_up_to),
         )
     })?;
-    let file_path = &args[2];
+    let file_paths = &args[2..];
 
     // let contents = fs::read_to_string(file_path).expect("File failed to read");
-    let contents = fs::read_to_string(file_path).expect("saltgrep:");
     // println!("lib: {}", contents);
 
     let searcher = compile(pattern)?;
-    // println!(
-    //     "{:?}",
-    //     contents
-    //         .lines()
-    //         .enumerate()
-    //         .map(|(idx, line)| {
-    //             println!("line {}", line);
-    //             searcher.find(line).map(|match_result| line) // format!("{} :: {}", idx, match_result.substr(line)))
-    //         })
-    //         .filter(Option::is_some)
-    //         .collect::<Vec<Option<String>>>()
-    // );
 
     let mut stdout = StandardStream::stdout(ColorChoice::Auto);
     // ... write to stdout
 
-    contents
-        .lines()
-        .map(|line| {
-            let mut curr_at = 0;
-            searcher.try_find_iter_at(line, curr_at, |found| {
-                write!(&mut stdout, "{}", &line[curr_at..found.start])?;
-                stdout.set_color(ColorSpec::new().set_fg(Some(Color::Red)))?;
-                write!(&mut stdout, "{}", found.substr(line))?;
-                stdout.reset()?;
-                curr_at = found.end;
-                Ok::<bool, io::Error>(true)
-            })?;
-            if curr_at != line.len() {
-                write!(&mut stdout, "{}", &line[curr_at..line.len()])?;
-            }
-            writeln!(&mut stdout, "")
-        })
-        .count();
+    let print_file_path = file_paths.len() != 1;
+
+    for file_path in file_paths {
+        let mut printed_file = !print_file_path;
+        let contents = fs::read_to_string(file_path).expect("saltgrep:");
+        contents
+            .lines()
+            .enumerate()
+            .map(|(idx, line)| {
+                let mut curr_at = 0;
+                let mut found_a_match = false;
+                let mut wrote_line_idx = false;
+                searcher.try_find_iter_at(line, curr_at, |found| {
+                    if !printed_file {
+                        writeln!(&mut stdout, "{}", file_path.to_string_lossy())?;
+                        printed_file = true;
+                    }
+                    if !wrote_line_idx {
+                        write!(&mut stdout, "{}:", idx)?;
+                        wrote_line_idx = true;
+                    }
+                    write!(&mut stdout, "{}", &line[curr_at..found.start])?;
+                    stdout.set_color(ColorSpec::new().set_fg(Some(Color::Red)))?;
+                    write!(&mut stdout, "{}", found.substr(line))?;
+                    stdout.reset()?;
+                    found_a_match = true;
+                    curr_at = found.end;
+                    Ok::<bool, io::Error>(true)
+                })?;
+                if found_a_match {
+                    writeln!(&mut stdout, "{}", &line[curr_at..line.len()])?;
+                }
+                Ok::<(), io::Error>(())
+            })
+            .count();
+    }
 
     Ok(())
 }
