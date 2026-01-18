@@ -292,6 +292,25 @@ impl GexMachine {
     pub fn zero_or_one(self) -> Self {
         self.accept_zero().finalize_quantifier()
     }
+
+    pub fn repeat(self, lower: usize, op_upper: Option<usize>) -> Self {
+        let mut repeat = self.clone();
+        let at_least = self.repeat_exact(lower);
+        repeat = match op_upper {
+            Some(upper) => repeat.zero_or_one().repeat_exact(upper - lower),
+            None => repeat.zero_or_more(),
+        };
+        at_least.cons(repeat)
+    }
+
+    pub fn repeat_exact(self, reps: usize) -> Self {
+        let mut concat = self.clone();
+        for _ in 0..reps-1 {
+            let new_self = self.clone();
+            concat = concat.cons(new_self);
+        }
+        concat
+    }
 }
 
 #[cfg(test)]
@@ -379,6 +398,29 @@ mod tests {
         assert_match(&gex_machine, "aab", "aa");
         assert_match(&gex_machine, "baaaaa", "aaaaa");
         assert_no_match(&gex_machine, "");
+    }
+
+    #[test]
+    fn test_repetition() {
+        let repeat_3 = machine_for_character('a').repeat_exact(3);
+
+        assert_full_match(&repeat_3, "aaa");
+        assert_no_match(&repeat_3, "aa");
+        assert_match(&repeat_3, "aaaa", "aaa");
+
+        let repeat_3_to_5 = machine_for_character('a').repeat(3, Some(5));
+        println!("{:?}", repeat_3_to_5.find("aaaaaa"));
+        assert_full_match(&repeat_3_to_5, "aaa");
+        assert_full_match(&repeat_3_to_5, "aaaa");
+        assert_full_match(&repeat_3_to_5, "aaaaa");
+        assert_no_match(&repeat_3_to_5, "aa");
+        assert_match(&repeat_3_to_5, "aaaaaa", "aaaaa");
+
+        let repeat_3_onward = machine_for_character('a').repeat(3, None);
+        assert_full_match(&repeat_3_onward, "aaa");
+        assert_full_match(&repeat_3_onward, "aaaaa");
+        assert_full_match(&repeat_3_onward, "aaaaaaaaaaaaaa");
+        assert_no_match(&repeat_3_onward, "aa");
     }
 
     #[test]
