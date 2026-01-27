@@ -348,4 +348,12 @@ mod tests {
             (5, 4, 4)
         );
     }
+
+    #[test]
+    fn greedy_alternative() {
+        // TODO: ripgrep looks for shortest match (aka short circuits on first accepting state)
+        //       consider implementing this through a flag
+        //       Relevant link: https://github.com/BurntSushi/ripgrep/discussions/1874
+        assert_full_match!(r"abcf?|abcd", "abcd");
+    }
 }
