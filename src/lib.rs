@@ -1,5 +1,6 @@
 pub mod compile;
 pub mod gex;
+mod haraka;
 pub mod matcher;
 pub mod operators;
 pub mod railroad;
