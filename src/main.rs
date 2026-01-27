@@ -61,11 +61,15 @@ pub fn main() -> Result<(), io::Error> {
                 let mut wrote_line_idx = false;
                 searcher.try_find_iter_at(line, curr_at, |found| {
                     if !printed_file {
+                        stdout.set_color(ColorSpec::new().set_fg(Some(Color::Magenta)))?;
                         writeln!(&mut stdout, "{}", file_path.to_string_lossy())?;
+                        stdout.reset()?;
                         printed_file = true;
                     }
                     if !wrote_line_idx {
+                        stdout.set_color(ColorSpec::new().set_fg(Some(Color::Green)))?;
                         write!(&mut stdout, "{}:", idx)?;
+                        stdout.reset()?;
                         wrote_line_idx = true;
                     }
                     write!(&mut stdout, "{}", &line[curr_at..found.start])?;
