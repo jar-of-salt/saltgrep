@@ -49,6 +49,8 @@ struct GexMatcher {
 }
 
 impl GexMatcher {
+    // TODO: optimize this; it gets called from a closue and repeatedly constructs the same
+    // hashmap...
     fn unwrap_captures(&self) -> HashMap<u16, Match> {
         let mut actual_captures: HashMap<u16, Match> = HashMap::new();
         for (&idx, (candidate, previous_candidate)) in self.captures.as_ref().unwrap().iter() {
