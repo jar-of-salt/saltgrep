@@ -46,6 +46,7 @@ impl State {
         }
     }
 
+    // TODO: refactor acceptance so it is tracked in GexFeatures, not as a transition Next type
     pub fn accept_state() -> Self {
         State {
             transitions: vec![(Rule::Null, Next::Accept)],
@@ -105,6 +106,7 @@ impl GexMachine {
             max_group_index: 0,
         }
     }
+
     /// Create NFA with the given states vec capacity.
     /// The consuming regex matcher should make a best-guess at the eventual size of the NFA to
     /// avoid excessive reallocation.
@@ -305,7 +307,7 @@ impl GexMachine {
 
     pub fn repeat_exact(self, reps: usize) -> Self {
         let mut concat = self.clone();
-        for _ in 0..reps-1 {
+        for _ in 0..reps - 1 {
             let new_self = self.clone();
             concat = concat.cons(new_self);
         }
@@ -457,5 +459,31 @@ mod tests {
         let state = State::short_circuit_from_transitions(vec![]);
 
         assert!(state.short_circuit());
+    }
+
+    #[test]
+    fn dfa() {
+        let gex_machine = GexMachine::from_states(vec![
+            State::from_transitions(vec![(
+                Rule::Range('a' as u32, 'a' as u32, true),
+                Next::Target(1),
+            )]),
+            State::from_transitions(vec![
+                (Rule::Range('b' as u32, 'b' as u32, true), Next::Target(2)),
+                (Rule::Null, Next::Accept),
+            ]),
+            State::from_transitions(vec![
+                (Rule::Range('b' as u32, 'b' as u32, true), Next::Target(2)),
+                (Rule::Range('c' as u32, 'c' as u32, true), Next::Target(3)),
+                (Rule::Null, Next::Accept),
+            ]),
+            State::from_transitions(vec![
+                (Rule::Range('b' as u32, 'b' as u32, true), Next::Target(2)),
+                (Rule::Range('c' as u32, 'c' as u32, true), Next::Target(3)),
+                (Rule::Null, Next::Accept),
+            ]),
+        ]);
+
+        assert_full_match(&gex_machine, "abccbbc");
     }
 }
