@@ -118,6 +118,8 @@ impl GexMachine {
                             }
                             Next::Accept => accept = true,
                         }
+                        // TODO: verify this behaves correctly and doesn't ignore transitions on
+                        // intervening null transitions, as noted in a future test of machine.rs
                         collapsed_states.remove(&last_state_label);
                     }
                 }
@@ -136,6 +138,7 @@ impl GexMachine {
                     .cloned()
                     .flatten();
                 match close_group_flag {
+                    // Guarantee that we will match the LAST instance of a capturing group
                     0 => {
                         captures.insert(
                             group_number,

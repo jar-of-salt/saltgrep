@@ -463,6 +463,8 @@ mod tests {
 
     #[test]
     fn dfa() {
+        // TODO: fix this test
+        // TODO: this is motivation for changing acceptance from a state from a transition type
         let gex_machine = GexMachine::from_states(vec![
             State::from_transitions(vec![(
                 Rule::Range('a' as u32, 'a' as u32, true),
@@ -470,6 +472,7 @@ mod tests {
             )]),
             State::from_transitions(vec![
                 (Rule::Range('b' as u32, 'b' as u32, true), Next::Target(2)),
+                (Rule::Range('c' as u32, 'c' as u32, true), Next::Target(3)),
                 (Rule::Null, Next::Accept),
             ]),
             State::from_transitions(vec![
@@ -485,5 +488,34 @@ mod tests {
         ]);
 
         assert_full_match(&gex_machine, "abccbbc");
+    }
+
+    #[test]
+    fn null_transition_behavior() {
+        // TODO: make sure a transition partway thru a chain of nulls is still respected if it is
+        // the appropriate transition
+        // example machine looks like: (matching (a|c))
+        // -> 0 - eps -> 1 - eps -> 2 - eps -> 3
+        //     \                     \
+        //      c                     a
+        //       \                     \
+        //        4(a)                  5(a)
+        let gex_machine = GexMachine::from_states(vec![
+            State::from_transitions(vec![
+                (Rule::Range('c' as u32, 'c' as u32, true), Next::Target(4)),
+                (Rule::Null, Next::Target(1)),
+            ]),
+            State::from_transitions(vec![(Rule::Null, Next::Target(2))]),
+            State::from_transitions(vec![
+                (Rule::Range('a' as u32, 'a' as u32, true), Next::Target(2)),
+                (Rule::Null, Next::Target(3)),
+            ]),
+            State::from_transitions(vec![(Rule::Null, Next::Target(3))]),
+            State::from_transitions(vec![(Rule::Null, Next::Accept)]),
+            State::from_transitions(vec![(Rule::Null, Next::Accept)]),
+        ]);
+        // TODO: this DOES NOT respect null behavior correctly
+        assert_full_match(&gex_machine, "a");
+        assert_full_match(&gex_machine, "c");
     }
 }
