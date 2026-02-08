@@ -1,0 +1,58 @@
+TODO - engine:
+X- tokenize the pattern
+X- parse token stream into AST; want to implement this two ways:
+  1. "normal" tree structure implementation, aka self-referential types
+  2. "flat" tree structure, which places trees -> did this
+X- interpret AST as nfa
+X- solve for input (not really a distinct step from the previous)
+X- Support character class escapes -> validate my machines look good
+X- Support manual character classes 
+  1. parser
+  2. compiler
+X- Support capturing groups
+X- Support UTF8 (I didn't realize utf8 allowed characters to have multiple code 
+  points, so need to figure out how to parse that...)
+  1. basic support is provided by treating individual chars as u32, which covers all
+	 utf8 code points
+- Anchors
+- Support look (ahead, behind, etc) -> implement as sub machines that do not consume input
+- lazy quantifiers -> what do these nfa look like
+- complement -> requires "accept states" once again become a set, allows us to recognize
+                the "opposite" of a regex
+- implement a "simple" regex matcher mode if nothing but non-operator utf8 characters are passed in the string
+    - this mode would use String::match_indices instead of the methods found in gex::gmatcher
+
+TODO - filesystem/cli:
+- single threaded implementation of walk
+- multithreaded implementation of walk
+- single file
+- "single-layer" glob
+- "multi-layer" glob
+
+TODO - separate project
+- toy parser generator (LR)
+
+Nice to haves:
+- optimizer: convert nfa -> dfa? remove unnecessary null transitions from NFA?
+- not sure if my implementation can even be turned into a DFA, given how the rules are ranges?
+- it actually looks possible via powerset (or subset) expansion, by eliminating null transitions
+
+Capturing groups:
+- mark a state as the beginning of a capturing group, mark a state as the end
+- if the end state of capturing group is 
+
+Looks:
+- have ways to buffer looks? or just lookup as necessary (better memory, worse time)
+
+
+Notes:
+- gex.rs contains the actual regex matcher (GexMachine)
+- tokenize.rs contains the tokenization (duh) logic (aka the lexer)
+- railroad.rs contains the parsing logic (uses the Shunting-Yard algo, hence the name 
+  of the module); converts the tokenization to an AST
+- compile.rs contains the compiler, which takes: pattern -> tokens -> AST -> NFA
+
+Extra Credit:
+- Add a solver visualization (ASCII Art style)
+- Allow tokenization to be extended? aka allow regex syntax to be extended -> how?
+- Add my own UTF8 parser, instead of relying on Rust's builtin to work through utf8 character boundaries
